@@ -1,0 +1,62 @@
+name: EVO cloud build
+
+on:
+  push:
+    branches:
+      - 'evo-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EVO_VERSION: 1.2.1-evo.1
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: zh-CN
+            artifact: ACCDualSenseFeedback-evo-zh-CN
+          - language: en
+            artifact: ACCDualSenseFeedback-evo-en
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build native gyro fusion DLL
+        shell: pwsh
+        run: ./native/build.ps1 -Compiler 'cl.exe'
+
+      - name: Run automated checks
+        if: matrix.language == 'zh-CN'
+        shell: pwsh
+        run: dotnet run --project tests/ACCDualSenseFeedback.Tests.csproj -c Release -p:Platform=x64 -- --verify-no-game
+
+      - name: Publish portable release
+        shell: pwsh
+        run: ./tools/Build-Release.ps1 -Version $env:EVO_VERSION -Language '${{ matrix.language }}'
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/release-v${{ env.EVO_VERSION }}*/ACCDualSenseFeedback-v${{ env.EVO_VERSION }}-win-x64*-portable.zip
+            dist/release-v${{ env.EVO_VERSION }}*/SHA256SUMS.txt

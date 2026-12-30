@@ -24,7 +24,7 @@ internal sealed class FeedbackRuntime : IDisposable
     private readonly BrakeSupportCapture? _brakeSupportCapture;
     private readonly LatestTelemetry _latest = new();
     private readonly AutoResetEvent _telemetryUpdated = new(false);
-    private readonly AccSharedMemoryReader _reader = new();
+    private AccSharedMemoryReader _reader = new(GameKind.Acc);
     private Thread? _telemetryThread;
     private Thread? _outputThread;
     private VirtualXboxBridge? _inputBridge;
@@ -37,6 +37,7 @@ internal sealed class FeedbackRuntime : IDisposable
     private int _accConnected;
     private int _accProbeCompleted;
     private int _accProcessId;
+    private int _accGameKind;
     private int _accLive;
     private Exception? _backgroundFailure;
 
@@ -88,7 +89,7 @@ internal sealed class FeedbackRuntime : IDisposable
         _telemetryThread = new Thread(TelemetryLoop)
         {
             IsBackground = true,
-            Name = "ACC telemetry",
+            Name = "Game telemetry",
             Priority = ThreadPriority.AboveNormal
         };
         _outputThread = new Thread(OutputLoop)
@@ -104,6 +105,7 @@ internal sealed class FeedbackRuntime : IDisposable
         long nextStatus = Stopwatch.GetTimestamp();
         bool previousAccConnection = false;
         bool previousDualSenseConnection = false;
+        GameKind previousGame = GameKind.Acc;
         while (!cancellationToken.IsCancellationRequested && _running)
         {
             Thread.Sleep(50);
@@ -114,15 +116,18 @@ internal sealed class FeedbackRuntime : IDisposable
                 bool accConnected = Volatile.Read(ref _accConnected) != 0;
                 bool dualSenseConnected = Volatile.Read(ref _dualSenseConnected) != 0;
                 bool telemetryStale = status.ObservedTimestamp == 0 || now - status.ObservedTimestamp > StaleTicks;
+                GameKind activeGame = (GameKind)Volatile.Read(ref _accGameKind);
+                string gameName = GameLabel(activeGame);
 
                 if (_useConsoleUi && accConnected && !previousAccConnection)
-                    ConsoleUi.Ready("ACC detected", "Game process is running. Waiting for fresh shared-memory telemetry.");
+                    ConsoleUi.Ready($"{gameName} detected", "Game process is running. Waiting for fresh shared-memory telemetry.");
                 else if (_useConsoleUi && !accConnected && previousAccConnection)
-                    ConsoleUi.Warning("ACC telemetry lost", "Feedback is cleared until the game starts publishing again.");
+                    ConsoleUi.Warning($"{GameLabel(previousGame)} telemetry lost", "Feedback is cleared until the game starts publishing again.");
 
                 if (_useConsoleUi && !dualSenseConnected && previousDualSenseConnection)
                     ConsoleUi.Warning("DualSense disconnected", "Reconnect by USB. The app will retry automatically.");
 
+                if (accConnected) previousGame = activeGame;
                 previousAccConnection = accConnected;
                 previousDualSenseConnection = dualSenseConnected;
 
@@ -145,7 +150,8 @@ internal sealed class FeedbackRuntime : IDisposable
                         nativeLargeMotor,
                         nativeSmallMotor,
                         leftTriggerMode,
-                        rightTriggerMode);
+                        rightTriggerMode,
+                        activeGame);
                 }
 
                 _statusSink?.Invoke(new FeedbackRuntimeStatus(
@@ -160,7 +166,8 @@ internal sealed class FeedbackRuntime : IDisposable
                     nativeSmallMotor,
                     leftTriggerMode,
                     rightTriggerMode,
-                    GyroControlState.Current));
+                    GyroControlState.Current,
+                    activeGame));
                 nextStatus = now + Stopwatch.Frequency;
             }
         }
@@ -185,9 +192,13 @@ internal sealed class FeedbackRuntime : IDisposable
                 long now = Stopwatch.GetTimestamp();
                 int processId = processMonitor.GetProcessId(now);
                 Volatile.Write(ref _accProcessId, processId);
+                GameKind game = processId != 0 ? processMonitor.DetectedGame : GameKind.None;
+                Volatile.Write(ref _accGameKind, (int)game);
                 if (session.SetProcess(processId))
                 {
-                    _reader.Disconnect();
+                    _reader.Dispose();
+                    if (processId != 0)
+                        _reader = new AccSharedMemoryReader(game);
                     _latest.Publish(default);
                     _telemetryUpdated.Set();
                 }
@@ -280,14 +291,33 @@ internal sealed class FeedbackRuntime : IDisposable
 
                 TelemetrySnapshot snapshot = _latest.Read();
                 bool stale = snapshot.ObservedTimestamp == 0 || now - snapshot.ObservedTimestamp > StaleTicks;
-                if (Volatile.Read(ref _accConnected) != 0) gyroContext.Refresh(now);
-                else gyroContext.Disconnect();
-                Volatile.Write(ref _accLive, !stale && gyroContext.IsLive(now) ? 1 : 0);
+                GameKind game = (GameKind)Volatile.Read(ref _accGameKind);
+                bool evo = game == GameKind.Evo;
+                if (evo)
+                {
+                    // EVO's graphics page is not the ACC_STATUS layout. Use fresh
+                    // physics telemetry as the live gate for gyro steering instead.
+                    gyroContext.Disconnect();
+                    Volatile.Write(ref _accLive,
+                        !stale && Volatile.Read(ref _accConnected) != 0 ? 1 : 0);
+                }
+                else
+                {
+                    if (Volatile.Read(ref _accConnected) != 0) gyroContext.Refresh(now);
+                    else gyroContext.Disconnect();
+                    Volatile.Write(ref _accLive, !stale && gyroContext.IsLive(now) ? 1 : 0);
+                }
                 byte originalLarge = _inputBridge?.LargeMotor ?? 0;
                 byte originalSmall = _inputBridge?.SmallMotor ?? 0;
                 FeedbackTuning tuning = _tuningProvider?.Invoke() ?? FeedbackTuning.Neutral;
                 AccShiftCueState shift = default;
                 if (stale) shiftCue.Reset();
+                else if (evo)
+                {
+                    // No EVO car-profile table yet: keep the generic RPM cue and
+                    // never borrow ACC static-page metadata.
+                    shift = shiftCue.Update(snapshot, "", 0, tuning, false, false);
+                }
                 else
                 {
                     lightMetadata.Refresh(now);
@@ -339,8 +369,10 @@ internal sealed class FeedbackRuntime : IDisposable
                 else
                 {
                     RpmLightSettings effectiveLights = _customPresetProvider() ? _lightingProvider() : RpmLightSettings.Default;
-                    lights = lightsEngine.Compute(snapshot, now, effectiveLights, lightMetadata.MaxRpm,
-                        lightMetadata.Context, shift);
+                    int lightMaxRpm = evo ? snapshot.CurrentMaxRpm : lightMetadata.MaxRpm;
+                    CspLightContext lightContext = evo ? default : lightMetadata.Context;
+                    lights = lightsEngine.Compute(snapshot, now, effectiveLights, lightMaxRpm,
+                        lightContext, shift);
                 }
                 if (calibration) lights = RpmLightFrame.Off;
                 if (_dryRun)
@@ -410,6 +442,13 @@ internal sealed class FeedbackRuntime : IDisposable
             AccForegroundWindow.IsForeground(Volatile.Read(ref _accProcessId)), false,
             GyroButton.None, now / (double)Stopwatch.Frequency);
     }
+
+    private static string GameLabel(GameKind game) => game switch
+    {
+        GameKind.Evo => "EVO",
+        GameKind.Acc => "ACC",
+        _ => "ACC / EVO"
+    };
 
     private void FailBackgroundThread(string threadName, Exception exception)
     {

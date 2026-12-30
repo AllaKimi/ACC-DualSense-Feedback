@@ -13,6 +13,7 @@ using ACCDualSenseFeedback.Diagnostics;
 using ACCDualSenseFeedback.Haptics;
 using ACCDualSenseFeedback.Gyro;
 using ACCDualSenseFeedback.Runtime;
+using ACCDualSenseFeedback.Telemetry;
 
 namespace ACCDualSenseFeedback.Ui;
 
@@ -180,6 +181,18 @@ public partial class MainWindow : Window
 
         _lastRuntimeStatus = status;
         UpdateGyroRuntime(status.Gyro ?? GyroControlState.Current);
+        string gameName = status.ActiveGame switch
+        {
+            GameKind.Evo => "EVO",
+            GameKind.Acc => "ACC",
+            _ => "ACC or EVO"
+        };
+        AccFooterStrong.Text = status.ActiveGame switch
+        {
+            GameKind.Evo => "EVO",
+            GameKind.Acc => "ACC",
+            _ => "ACC / EVO"
+        };
         bool feedbackLive = status.AccConnected && status.DualSenseConnected && !status.TelemetryStale;
         SetConnectionState(
             status.DualSenseConnected,
@@ -201,8 +214,8 @@ public partial class MainWindow : Window
         {
             ApplyState(
                 "waiting-acc",
-                "Ready for ACC",
-                "DualSense connected. Start ACC when ready.",
+                UiText.Format("Ready for {0}", gameName),
+                UiText.Format("DualSense connected. Start {0} when ready.", gameName),
                 FindBrush("Brush.Success"));
             return;
         }
@@ -212,7 +225,7 @@ public partial class MainWindow : Window
             ApplyState(
                 "telemetry-paused",
                 "Waiting for session",
-                "ACC detected. Enter a driving session.",
+                UiText.Format("{0} detected. Enter a driving session.", gameName),
                 FindBrush("Brush.Warning"));
             return;
         }

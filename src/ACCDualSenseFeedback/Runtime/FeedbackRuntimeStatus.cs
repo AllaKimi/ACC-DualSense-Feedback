@@ -15,4 +15,5 @@ internal readonly record struct FeedbackRuntimeStatus(
     byte NativeSmallMotor,
     int LeftTriggerMode,
     int RightTriggerMode,
-    GyroRuntimeStatus? Gyro = null);
+    GyroRuntimeStatus? Gyro = null,
+    GameKind ActiveGame = GameKind.None);

@@ -134,7 +134,7 @@
                                 <TextBlock x:Name="ControllerFooterDetail" Margin="5,0,0,0" Style="{StaticResource Type.Caption}" Text="{ui:Translate Text=&quot;Checking USB&quot;}" />
                             </StackPanel>
                             <StackPanel Margin="38,0,0,0" Orientation="Horizontal">
-                                <TextBlock x:Name="AccFooterStrong" FontFamily="{StaticResource Font.Latin}" FontSize="12" FontWeight="SemiBold" Text="{ui:Translate Text=&quot;ACC&quot;}" />
+                                <TextBlock x:Name="AccFooterStrong" FontFamily="{StaticResource Font.Latin}" FontSize="12" FontWeight="SemiBold" Text="ACC / EVO" />
                                 <TextBlock x:Name="AccFooterDetail" Margin="5,0,0,0" Style="{StaticResource Type.Caption}" Text="{ui:Translate Text=&quot;Waiting&quot;}" />
                             </StackPanel>
                         </StackPanel>
@@ -522,7 +522,7 @@
                             <Border Height="1" Background="{DynamicResource Brush.Border}" />
                             <Grid Height="39">
                                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock VerticalAlignment="Center" FontSize="{x:Static ui:UiTypography.ParameterSize}" FontWeight="{x:Static ui:UiTypography.ParameterWeight}" Text="{ui:Translate Text=&quot;ACC telemetry&quot;}" />
+                                <TextBlock VerticalAlignment="Center" FontSize="{x:Static ui:UiTypography.ParameterSize}" FontWeight="{x:Static ui:UiTypography.ParameterWeight}" Text="{ui:Translate Text=&quot;Game telemetry&quot;}" />
                                 <TextBlock x:Name="DiagnosticAccStatus" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Type.Caption}" Text="{ui:Translate Text=&quot;Waiting&quot;}" />
                             </Grid>
                             <Border Height="1" Background="{DynamicResource Brush.Border}" />

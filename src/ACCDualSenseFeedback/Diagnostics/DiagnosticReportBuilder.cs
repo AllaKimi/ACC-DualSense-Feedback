@@ -7,6 +7,7 @@ using ACCDualSenseFeedback.Haptics;
 using ACCDualSenseFeedback.Gyro;
 using ACCDualSenseFeedback.Hardware.DualSense;
 using ACCDualSenseFeedback.Runtime;
+using ACCDualSenseFeedback.Telemetry;
 using Microsoft.Win32;
 
 namespace ACCDualSenseFeedback.Diagnostics;
@@ -72,7 +73,7 @@ internal static partial class DiagnosticReportBuilder
         report.AppendLine($"Detail: {context.StatusDetail}");
         report.AppendLine($"DualSense connected: {context.ControllerConnected}");
         report.AppendLine($"Virtual controller connected: {context.VirtualControllerConnected}");
-        report.AppendLine($"ACC connected: {context.AccConnected}");
+        report.AppendLine($"Game connected: {context.AccConnected}");
         report.AppendLine($"Feedback live: {context.FeedbackLive}");
         report.AppendLine($"DS4Windows processes: {SafeProcessCount("DS4Windows")}");
     }
@@ -91,7 +92,14 @@ internal static partial class DiagnosticReportBuilder
         double telemetryAgeMs = value.Telemetry.ObservedTimestamp == 0
             ? double.NaN
             : Stopwatch.GetElapsedTime(value.Telemetry.ObservedTimestamp).TotalMilliseconds;
-        report.AppendLine($"ACC game process: {(value.AccConnected ? "detected" : "not detected")}");
+        string activeGame = value.ActiveGame switch
+        {
+            GameKind.Evo => "Assetto Corsa EVO",
+            GameKind.Acc => "Assetto Corsa Competizione",
+            _ => "none"
+        };
+        report.AppendLine($"Game process: {(value.AccConnected ? "detected" : "not detected")} ({activeGame})");
+        report.AppendLine("Feedback profile: EVO experimental / ACC calibrated");
         report.AppendLine($"Telemetry stale: {value.TelemetryStale}");
         report.AppendLine($"Telemetry packet: {value.Telemetry.PacketId}");
         report.AppendLine($"Telemetry age ms: {(double.IsNaN(telemetryAgeMs) ? "never observed" : telemetryAgeMs.ToString("F1"))}");

@@ -52,7 +52,8 @@ internal static class ConsoleUi
         byte nativeLargeMotor,
         byte nativeSmallMotor,
         int leftTriggerMode,
-        int rightTriggerMode)
+        int rightTriggerMode,
+        GameKind game = GameKind.None)
     {
         lock (Gate)
         {
@@ -66,7 +67,8 @@ internal static class ConsoleUi
                 nativeLargeMotor,
                 nativeSmallMotor,
                 leftTriggerMode,
-                rightTriggerMode);
+                rightTriggerMode,
+                game);
 
             if (Interactive)
             {
@@ -179,8 +181,8 @@ internal static class ConsoleUi
 
         if (!view.AccConnected)
         {
-            state = "WAITING FOR ACC";
-            guidance = "Controller path is ready. Start ACC and enter a driving session.";
+            state = "WAITING FOR GAME";
+            guidance = "Controller path is ready. Start ACC or Assetto Corsa EVO and enter a driving session.";
             stateColor = ConsoleColor.DarkYellow;
         }
         else if (!view.DualSenseConnected)
@@ -198,7 +200,7 @@ internal static class ConsoleUi
         else
         {
             state = "FEEDBACK LIVE";
-            guidance = "ACC telemetry is driving spatial rumble and adaptive triggers.";
+            guidance = $"{GameName(view.ActiveGame)} telemetry is driving spatial rumble and adaptive triggers.";
             stateColor = ConsoleColor.Green;
         }
 
@@ -206,7 +208,7 @@ internal static class ConsoleUi
         Console.WriteLine();
         WriteField(
             "LINK",
-            $"ACC {OnOff(view.AccConnected)}   DualSense {OnOff(view.DualSenseConnected)}   " +
+            $"{GameName(view.ActiveGame)} {OnOff(view.AccConnected)}   DualSense {OnOff(view.DualSenseConnected)}   " +
             $"Telemetry {view.FramesRead:N0}   Output {view.FramesWritten:N0}",
             view.AccConnected && view.DualSenseConnected ? ConsoleColor.Green : ConsoleColor.Gray);
 
@@ -228,7 +230,7 @@ internal static class ConsoleUi
             ConsoleColor.Gray);
         WriteField(
             "FEEL",
-            $"ACC rumble L{view.NativeLargeMotor}/R{view.NativeSmallMotor}   " +
+            $"Native rumble L{view.NativeLargeMotor}/R{view.NativeSmallMotor}   " +
             $"L2 {TriggerName(view.LeftTriggerMode)}   R2 {TriggerName(view.RightTriggerMode)}",
             ConsoleColor.Cyan);
         WriteField(
@@ -247,7 +249,7 @@ internal static class ConsoleUi
                 ? "waiting-dualsense"
                 : view.TelemetryStale ? "paused" : "live";
         return
-            $"status={state} acc={OnOff(view.AccConnected)} dualsense={OnOff(view.DualSenseConnected)} " +
+            $"status={state} acc={OnOff(view.AccConnected)} game={view.ActiveGame.ToString().ToLowerInvariant()} dualsense={OnOff(view.DualSenseConnected)} " +
             $"telemetry={view.FramesRead} output={view.FramesWritten} " +
             $"gear={FormatGear(view.Telemetry.Gear)} speed={view.Telemetry.SpeedKmh:0}kmh " +
             $"rpm={view.Telemetry.Rpm}/{view.Telemetry.CurrentMaxRpm} " +
@@ -297,6 +299,12 @@ internal static class ConsoleUi
     }
 
     private static string OnOff(bool value) => value ? "ready" : "waiting";
+    private static string GameName(GameKind game) => game switch
+    {
+        GameKind.Evo => "EVO",
+        GameKind.Acc => "ACC",
+        _ => "ACC / EVO"
+    };
 
     private static int Percent(float value) =>
         (int)MathF.Round(Math.Clamp(value, 0f, 1f) * 100f);
@@ -335,5 +343,6 @@ internal static class ConsoleUi
         byte NativeLargeMotor,
         byte NativeSmallMotor,
         int LeftTriggerMode,
-        int RightTriggerMode);
+        int RightTriggerMode,
+        GameKind ActiveGame = GameKind.None);
 }

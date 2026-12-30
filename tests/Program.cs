@@ -92,7 +92,8 @@ internal static class Program
         if (args.Contains("--verify-no-game")) Check("No-game dry run keeps feedback inactive without opening controller devices", () =>
         {
             using var monitor = new AccProcessMonitor();
-            Assert(monitor.GetProcessId(Stopwatch.GetTimestamp()) == 0, "close ACC before this check");
+            Assert(monitor.GetProcessId(Stopwatch.GetTimestamp()) == 0, "close ACC and EVO before this check");
+            Assert(monitor.DetectedGame == GameKind.None, "no game process must map to GameKind.None");
             var statuses = new List<FeedbackRuntimeStatus>();
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(4.6));
             using var runtime = new FeedbackRuntime(dryRun: true, useConsoleUi: false, statusSink: statuses.Add);
@@ -106,6 +107,7 @@ internal static class Program
                 Assert(status.LeftTriggerMode == 5 && status.RightTriggerMode == 5, "trigger resistance enabled");
             }
         });
+        EvoAdaptationChecks.Run(Check);
         LightingChecks.Run(Check);
         AccLightingChecks.Run(Check);
         StartupConfirmationChecks.Run(Check);

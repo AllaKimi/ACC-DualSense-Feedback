@@ -1,14 +1,24 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using ACCDualSenseFeedback.Telemetry;
 
 namespace ACCDualSenseFeedback.Runtime;
 
-// AC and ACC use the same shared-memory names. A retained mapping is not
-// evidence that ACC is running, and must not enable controller feedback.
+// ACC and EVO both keep a named mapping alive after the game exits. A retained
+// mapping is not evidence that either game is running, so feedback still needs
+// a live process plus fresh physics packets. EVO is preferred when both run.
 internal sealed class AccProcessMonitor : IDisposable
 {
+    private static readonly (string ProcessName, GameKind Game)[] Candidates =
+    [
+        ("AssettoCorsaEVO", GameKind.Evo),
+        ("AC2-Win64-Shipping", GameKind.Acc)
+    ];
+
     private Process? _process;
     private long _nextProbe;
+
+    public GameKind DetectedGame { get; private set; }
 
     public int GetProcessId(long now)
     {
@@ -28,25 +38,32 @@ internal sealed class AccProcessMonitor : IDisposable
             }
             _process.Dispose();
             _process = null;
+            DetectedGame = GameKind.None;
         }
 
-        foreach (Process candidate in Process.GetProcessesByName("AC2-Win64-Shipping"))
+        foreach ((string processName, GameKind game) in Candidates)
         {
-            if (_process is null)
+            foreach (Process candidate in Process.GetProcessesByName(processName))
             {
-                try
+                if (_process is null)
                 {
-                    if (!candidate.HasExited)
+                    try
                     {
-                        _process = candidate;
-                        continue;
+                        if (!candidate.HasExited)
+                        {
+                            _process = candidate;
+                            DetectedGame = game;
+                            continue;
+                        }
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+                    {
                     }
                 }
-                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
-                {
-                }
+                candidate.Dispose();
             }
-            candidate.Dispose();
+            if (_process is not null)
+                break;
         }
         return _process?.Id ?? 0;
     }

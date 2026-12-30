@@ -6,7 +6,8 @@ namespace ACCDualSenseFeedback.Telemetry;
 internal unsafe sealed class AccSharedMemoryReader : IDisposable
 {
     internal const int PhysicsPageSize = 800;
-    private static readonly string[] MapNames = [@"Local\acpmf_physics", "acpmf_physics"];
+    private static readonly string[] AccMapNames = [@"Local\acpmf_physics", "acpmf_physics"];
+    private static readonly string[] EvoMapNames = [@"Local\acevo_pmf_physics", "acevo_pmf_physics"];
     private readonly string[] _mapNames;
 
     private MemoryMappedFile? _mapping;
@@ -15,8 +16,15 @@ internal unsafe sealed class AccSharedMemoryReader : IDisposable
     private bool _pointerAcquired;
 
     public bool IsConnected => _pointer != null;
+    public GameKind Game { get; }
 
-    public AccSharedMemoryReader() : this(MapNames) { }
+    public AccSharedMemoryReader() : this(GameKind.Acc) { }
+
+    public AccSharedMemoryReader(GameKind game)
+        : this(game == GameKind.Evo ? EvoMapNames : AccMapNames)
+    {
+        Game = game;
+    }
 
     internal AccSharedMemoryReader(string[] mapNames) => _mapNames = mapNames;
 
@@ -61,6 +69,12 @@ internal unsafe sealed class AccSharedMemoryReader : IDisposable
         if (_pointer == null)
             return false;
 
+        // EVO's 800-byte physics page (Local\acevo_pmf_physics) is offset-compatible
+        // with ACC's layout for every field read below. Two slots changed meaning:
+        //   0x2CC: ACC brake pressure -> EVO brake torque (Nm)   (diagnostic only)
+        //   0x318: ACC GVibration     -> EVO road FFB vibration
+        // The latter feeds road-surface synthesis. Its EVO scaling still needs
+        // in-game validation; ACC calibration is left untouched.
         AccPhysicsPage* page = (AccPhysicsPage*)_pointer;
         int firstPacket = page->PacketId;
         Thread.MemoryBarrier();

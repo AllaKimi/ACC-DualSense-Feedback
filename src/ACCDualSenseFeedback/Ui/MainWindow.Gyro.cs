@@ -277,8 +277,8 @@ public partial class MainWindow
         if (_profile.ActivePreset != FeedbackPreset.Custom || !GyroSettingsState.Current.Enabled) return "DualSense connected. ACC telemetry live.";
         return GyroControlState.Current.State switch
         {
-            GyroRuntimeState.Active => "ACC live · Gyro active.", GyroRuntimeState.StickTakeover => "ACC live · Stick control.",
-            GyroRuntimeState.Suspended => "ACC live · Gyro paused.", _ => "ACC live · Gyro needs attention."
+            GyroRuntimeState.Active => "Telemetry live · Gyro active.", GyroRuntimeState.StickTakeover => "Telemetry live · Stick control.",
+            GyroRuntimeState.Suspended => "Telemetry live · Gyro paused.", _ => "Telemetry live · Gyro needs attention."
         };
     }
 
