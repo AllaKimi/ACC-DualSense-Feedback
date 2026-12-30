@@ -31,8 +31,8 @@ internal sealed class FeedbackRuntime : IDisposable
     private volatile bool _running;
     private long _framesRead;
     private long _framesWritten;
-    private int _leftTriggerMode;
-    private int _rightTriggerMode;
+    private int _leftTriggerMode = 0x05;
+    private int _rightTriggerMode = 0x05;
     private int _dualSenseConnected;
     private int _accConnected;
     private int _accProbeCompleted;
